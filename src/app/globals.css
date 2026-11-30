@@ -1,26 +1,148 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --t-bg: #120c18;
+  --t-surface: #1d1426;
+  --t-surface2: #2a1d36;
+  --t-line: rgba(255, 255, 255, 0.1);
+  --t-text: #f4f4f7;
+  --t-muted: #a1a1b5;
+  --t-primary: #ff7a1a;
+  --t-primary-text: #1a0f00;
+  --t-accent: #ffd23f;
+  --t-success: #34d399;
+  --t-danger: #f87171;
+  --t-display: var(--font-bangers);
+  --t-bg-image: none;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-bg: var(--t-bg);
+  --color-surface: var(--t-surface);
+  --color-surface2: var(--t-surface2);
+  --color-line: var(--t-line);
+  --color-fg: var(--t-text);
+  --color-muted: var(--t-muted);
+  --color-primary: var(--t-primary);
+  --color-on-primary: var(--t-primary-text);
+  --color-accent: var(--t-accent);
+  --color-success: var(--t-success);
+  --color-danger: var(--t-danger);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--t-display), var(--font-inter), sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  background: var(--t-bg);
+  color: var(--t-text);
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--t-bg);
+  background-image: var(--t-bg-image);
+  background-size: var(--t-bg-size, auto);
+  background-attachment: fixed;
+  min-height: 100dvh;
+  overscroll-behavior-y: none;
+}
+
+.pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom), 0.5rem);
+}
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+.card {
+  background: color-mix(in srgb, var(--t-surface) 90%, transparent);
+  border: 1px solid var(--t-line);
+  border-radius: 1.25rem;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.9rem;
+  padding: 0.75rem 1.1rem;
+  font-weight: 700;
+  transition: transform 0.08s ease, filter 0.15s ease, opacity 0.15s;
+  user-select: none;
+  cursor: pointer;
+}
+.btn:active {
+  transform: translateY(2px) scale(0.98);
+}
+.btn:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.btn-primary {
+  background: var(--t-primary);
+  color: var(--t-primary-text);
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--t-primary) 55%, black),
+    0 8px 24px color-mix(in srgb, var(--t-primary) 28%, transparent);
+}
+.btn-primary:hover {
+  filter: brightness(1.08);
+}
+.btn-ghost {
+  background: var(--t-surface2);
+  color: var(--t-text);
+  border: 1px solid var(--t-line);
+}
+
+.glow {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--t-primary) 55%, transparent),
+    0 0 28px color-mix(in srgb, var(--t-primary) 22%, transparent);
+}
+
+@keyframes pop {
+  0% { transform: scale(0.6); opacity: 0; }
+  60% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); }
+}
+.animate-pop { animation: pop 0.35s ease-out both; }
+
+@keyframes rise {
+  from { transform: translateY(12px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.animate-rise { animation: rise 0.35s ease-out both; }
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-6px); }
+  40%, 80% { transform: translateX(6px); }
+}
+.animate-shake { animation: shake 0.35s ease-in-out; }
+
+@keyframes flicker {
+  0%, 100% { transform: scale(1) rotate(-3deg); filter: drop-shadow(0 0 6px #ff7a1a); }
+  50% { transform: scale(1.12) rotate(3deg); filter: drop-shadow(0 0 14px #ffb21a); }
+}
+.animate-flame { animation: flicker 1.4s ease-in-out infinite; display: inline-block; }
+
+@keyframes wobble {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-10deg) scale(1.05); }
+  75% { transform: rotate(10deg) scale(1.05); }
+}
+.animate-wobble { animation: wobble 0.9s ease-in-out infinite; display: inline-block; }
+
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+.animate-float { animation: float 3s ease-in-out infinite; display: inline-block; }
+
+.prose-lesson p {
+  line-height: 1.7;
+  color: color-mix(in srgb, var(--t-text) 88%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }

@@ -1,0 +1,173 @@
+import { describe, expect, it, beforeEach, vi, afterEach } from "vitest";
+import { allTopics, bosses, placementQuestions, tracks, TOTAL_HOURS } from "@/content";
+import { themes, buildCustomTheme, defaultCustom } from "@/content/themes";
+import {
+  addDays,
+  buildPlan,
+  diffDays,
+  levelInfo,
+  mastery,
+  nextCardState,
+  projection,
+  questsFor,
+  shuffledOrder,
+  skillLabel,
+  streakMultiplier,
+  xpForLevel,
+} from "@/lib/game";
+import { useGame } from "@/lib/store";
+
+describe("content integrity", () => {
+  it("every quiz answer index is valid and every topic has drills and cards", () => {
+    for (const t of allTopics) {
+      expect(t.quiz.length).toBeGreaterThanOrEqual(4);
+      expect(t.flashcards.length).toBeGreaterThan(0);
+      expect(t.drills.length).toBeGreaterThan(0);
+      for (const q of t.quiz) {
+        expect(q.answer).toBeGreaterThanOrEqual(0);
+        expect(q.answer).toBeLessThan(q.options.length);
+      }
+    }
+  });
+  it("ids are unique", () => {
+    const ids = allTopics.map((t) => t.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(new Set(bosses.map((b) => b.id)).size).toBe(bosses.length);
+  });
+  it("placement has two questions per track", () => {
+    expect(placementQuestions.length).toBe(tracks.length * 2);
+  });
+  it("every theme has 10 ranks and a region per track", () => {
+    for (const t of [...themes, buildCustomTheme(defaultCustom)]) {
+      expect(t.ranks.length).toBe(10);
+      expect(t.regions.length).toBeGreaterThanOrEqual(tracks.length);
+    }
+  });
+});
+
+describe("levels & multipliers", () => {
+  it("levels grow monotonically", () => {
+    expect(levelInfo(0).level).toBe(1);
+    expect(levelInfo(xpForLevel(2)).level).toBe(2);
+    expect(levelInfo(xpForLevel(10) - 1).level).toBe(9);
+  });
+  it("streak multiplier tiers", () => {
+    expect(streakMultiplier(0)).toBe(1);
+    expect(streakMultiplier(3)).toBe(1.1);
+    expect(streakMultiplier(7)).toBe(1.25);
+    expect(streakMultiplier(14)).toBe(1.5);
+    expect(streakMultiplier(45)).toBe(2);
+  });
+});
+
+describe("projection (the deciding factor)", () => {
+  it("more minutes per day means an earlier pro date", () => {
+    const m = mastery({}, {}, {});
+    expect(m.remainingHours).toBeCloseTo(TOTAL_HOURS);
+    const slow = projection(m.remainingHours, m.fraction, 15, "2026-01-01");
+    const fast = projection(m.remainingHours, m.fraction, 120, "2026-01-01");
+    expect(fast.days).toBeLessThan(slow.days);
+    expect(fast.readyDays).toBeLessThan(fast.days);
+  });
+  it("placement reduces remaining hours", () => {
+    const none = mastery({}, {}, {});
+    const strong = mastery(Object.fromEntries(tracks.map((t) => [t.id, 1])), {}, {});
+    expect(strong.remainingHours).toBeLessThan(none.remainingHours);
+    expect(skillLabel(1)).toBe("Pro");
+    expect(skillLabel(0)).toBe("Rookie");
+  });
+});
+
+describe("quests, plan, spaced repetition", () => {
+  it("quests are deterministic per day, unique, and always include the goal", () => {
+    const a = questsFor("2026-03-04");
+    expect(a.map((q) => q.id)).toEqual(questsFor("2026-03-04").map((q) => q.id));
+    expect(a[0].id).toBe("goal");
+    expect(new Set(a.map((q) => q.id)).size).toBe(3);
+  });
+  it("shuffledOrder is a permutation", () => {
+    expect([...shuffledOrder(4, "x")].sort()).toEqual([0, 1, 2, 3]);
+  });
+  it("a fresh plan starts with a lesson", () => {
+    const plan = buildPlan({ dailyMinutes: 30, placement: {}, topics: {}, cards: {}, bossState: {}, level: 1, today: "2026-01-01" });
+    expect(plan[0].kind).toBe("lesson");
+  });
+  it("leitner boxes", () => {
+    const s1 = nextCardState(undefined, true, "2026-01-01");
+    expect(s1.box).toBe(2);
+    expect(diffDays("2026-01-01", s1.due)).toBe(2);
+    expect(nextCardState(s1, false, "2026-01-05")).toEqual({ box: 1, due: "2026-01-06" });
+    expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+  });
+});
+
+describe("store: streaks, freezes, rewards", () => {
+  const at = (iso: string) => vi.setSystemTime(new Date(iso));
+  beforeEach(() => {
+    vi.useFakeTimers();
+    at("2026-05-01T10:00:00");
+    useGame.getState().reset();
+    useGame.getState().completeOnboarding({ name: "T", themeId: "zen", dailyMinutes: 15, experience: "new", placement: {} });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const train = (min: number) => useGame.getState().addStudySeconds(min * 60);
+
+  it("hitting the goal on consecutive days builds a streak", () => {
+    train(15);
+    expect(useGame.getState().streak).toBe(1);
+    at("2026-05-02T09:00:00");
+    useGame.getState().reconcile();
+    train(15);
+    expect(useGame.getState().streak).toBe(2);
+    train(30); // extra training the same day doesn't double count
+    expect(useGame.getState().streak).toBe(2);
+  });
+
+  it("a missed day consumes a freeze instead of breaking the streak", () => {
+    train(15);
+    expect(useGame.getState().freezes).toBe(1);
+    at("2026-05-03T09:00:00"); // missed May 2
+    useGame.getState().reconcile();
+    expect(useGame.getState().freezes).toBe(0);
+    train(15);
+    expect(useGame.getState().streak).toBe(2);
+  });
+
+  it("without freezes, a missed day resets the streak", () => {
+    useGame.setState({ freezes: 0 });
+    train(15);
+    at("2026-05-04T09:00:00");
+    useGame.getState().reconcile();
+    expect(useGame.getState().streak).toBe(0);
+    train(15);
+    expect(useGame.getState().streak).toBe(1);
+  });
+
+  it("lessons need 75% to pass and award XP once", () => {
+    const id = allTopics[0].id;
+    useGame.getState().completeLesson(id, 0.5);
+    expect(useGame.getState().topics[id].completed).toBe(false);
+    useGame.getState().completeLesson(id, 1);
+    const xp1 = useGame.getState().xp;
+    expect(useGame.getState().topics[id].completed).toBe(true);
+    expect(Object.keys(useGame.getState().cards).length).toBe(allTopics[0].flashcards.length);
+    useGame.getState().completeLesson(id, 1);
+    expect(useGame.getState().xp - xp1).toBeLessThan(50); // replays give small XP only
+  });
+
+  it("chest only opens once per day after the goal", () => {
+    expect(useGame.getState().claimChest()).toBeNull();
+    train(15);
+    expect(useGame.getState().claimChest()).not.toBeNull();
+    expect(useGame.getState().claimChest()).toBeNull();
+  });
+
+  it("shop respects balance", () => {
+    useGame.setState({ coins: 100 });
+    expect(useGame.getState().buy("freeze")).toBe(false);
+    useGame.setState({ coins: 500 });
+    expect(useGame.getState().buy("freeze")).toBe(true);
+    expect(useGame.getState().freezes).toBe(2);
+  });
+});
