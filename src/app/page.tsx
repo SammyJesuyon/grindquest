@@ -8,6 +8,7 @@ import {
   actualPace,
   addDays,
   buildPlan,
+  dailyTasks,
   dayKey,
   emptyDay,
   fmtDate,
@@ -22,7 +23,7 @@ import {
   streakMultiplier,
   READY_AT,
 } from "@/lib/game";
-import { getBoss, getTopic, getTrack } from "@/content";
+import { allTopics, getBoss, getTopic, getTrack } from "@/content";
 import { Bar, Mentor, Ring, SectionTitle } from "@/components/ui";
 
 const WHAT_IF = [15, 30, 45, 60, 90, 120];
@@ -32,7 +33,7 @@ export default function HomePage() {
   const s = useGame();
   const today = dayKey();
   const d = s.days[today] ?? emptyDay();
-  const minutes = Math.floor(d.seconds / 60);
+
   const goal = s.dailyMinutes;
   const { level } = levelInfo(s.xp);
   const m = mastery(s.placement, s.topics, s.bosses);
@@ -46,6 +47,9 @@ export default function HomePage() {
   const [chest, setChest] = useState<null | { coins: number; xp: number; freeze: boolean; boost: boolean }>(null);
 
   const streakAtRisk = !d.goalMet && s.streak > 0;
+  const tasks = dailyTasks({ day: d, dailyMinutes: goal, topicsLeft: allTopics.filter((t) => !s.topics[t.id]?.completed).length, lessonTerm: theme.terms.lesson });
+  const tasksDone = tasks.filter((t) => t.done >= t.target).length;
+  const left = tasks.filter((t) => t.done < t.target);
 
   return (
     <div className="mx-auto max-w-3xl py-5">
@@ -61,10 +65,12 @@ export default function HomePage() {
 
       {/* Daily goal + streak */}
       <div className="card mt-5 flex flex-col items-center gap-5 p-5 sm:flex-row">
-        <Ring value={minutes / goal} size={132}>
+        <Ring value={tasks.reduce((a, t) => a + Math.min(1, t.done / t.target), 0) / tasks.length} size={132}>
           <div>
-            <div className="font-display text-3xl">{minutes}</div>
-            <div className="text-xs text-muted">/ {goal} min</div>
+            <div className="font-display text-3xl">
+              {tasksDone}/{tasks.length}
+            </div>
+            <div className="text-xs text-muted">mission</div>
           </div>
         </Ring>
         <div className="flex-1 text-center sm:text-left">
@@ -82,18 +88,33 @@ export default function HomePage() {
           </div>
           <p className="mt-3 text-sm">
             {d.goalMet
-              ? "Goal smashed today. Everything extra is bonus."
+              ? "Mission complete. Everything extra is bonus."
               : streakAtRisk
-                ? `⚠️ Train ${goal - minutes} more min today to keep your streak alive.`
-                : `Train ${goal - minutes} more min to light today's flame.`}
+                ? `⚠️ Finish today's mission to keep your streak alive. Time alone doesn't count.`
+                : `Finish all ${tasks.length} tasks to light today's flame.`}
           </p>
+          <div className="mt-3 flex flex-col gap-1.5 text-left">
+            {tasks.map((t) => {
+              const ok = t.done >= t.target;
+              return (
+                <Link key={t.id} href={t.href} className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm ${ok ? "bg-success/15" : "bg-surface2"}`}>
+                  <span className="text-lg">{ok ? "✅" : t.icon}</span>
+                  <span className={`flex-1 font-semibold ${ok ? "text-muted line-through" : ""}`}>{t.label}</span>
+                  <span className="text-xs font-bold text-muted">
+                    {Math.min(t.done, t.target)}/{t.target}
+                    {t.id === "time" ? " min" : ""}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
           <div className="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
             {d.goalMet && !d.chestClaimed && (
               <button className="btn btn-primary" onClick={() => setChest(s.claimChest())}>
                 <span className="animate-wobble">🎁</span> Open loot chest
               </button>
             )}
-            {plan[0] && !d.goalMet && <PlanLink item={plan[0]} primary label="Start training" />}
+            {plan[0] && !d.goalMet && left.some((t) => t.id !== "time") && <PlanLink item={plan[0]} primary label="Start training" />}
             <Link href="/focus" className="btn btn-ghost">
               <Timer size={18} /> Focus timer
             </Link>

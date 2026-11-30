@@ -269,7 +269,7 @@ export const QUEST_POOL: Quest[] = [
 
 export const GOAL_QUEST: Quest = {
   id: "goal",
-  label: "Hit your daily goal",
+  label: "Complete today's mission",
   target: 1,
   metric: (d) => (d.goalMet ? 1 : 0),
   xp: 60,
@@ -318,3 +318,36 @@ export function fmtDuration(days: number) {
   if (months < 24) return `${Math.round(months)} months`;
   return `${(months / 12).toFixed(1)} years`;
 }
+
+/* ───────────── Daily mission (what keeps the streak alive) ───────────── */
+export type DailyTask = { id: "time" | "lesson" | "review" | "correct"; label: string; icon: string; done: number; target: number; href: string };
+
+export const REVIEW_TASK_CAP = 10;
+
+/** How many due cards today's review task asks for. */
+export function reviewTargetFor(cards: Record<string, CardState>, today: string) {
+  return Math.min(REVIEW_TASK_CAP, dueCards(cards, today).length);
+}
+
+/**
+ * Today's mission. The streak only counts when every task is done:
+ * the study time AND the work (a new lesson, due reviews). Running the clock alone isn't enough.
+ */
+export function dailyTasks(opts: { day: DayStats; dailyMinutes: number; topicsLeft: number; lessonTerm?: string }): DailyTask[] {
+  const { day, dailyMinutes, topicsLeft } = opts;
+  const lesson = (opts.lessonTerm ?? "lesson").toLowerCase();
+  const tasks: DailyTask[] = [
+    { id: "time", label: `Train for ${dailyMinutes} min`, icon: "⏱️", done: Math.floor(day.seconds / 60), target: dailyMinutes, href: "/focus" },
+  ];
+  if (topicsLeft > 0) {
+    const n = Math.min(topicsLeft, dailyMinutes >= 60 ? 2 : 1);
+    tasks.push({ id: "lesson", label: n > 1 ? `Clear ${n} new ${lesson}s` : `Clear a new ${lesson}`, icon: "📘", done: day.lessons, target: n, href: "/map" });
+  } else {
+    tasks.push({ id: "correct", label: "Land 10 correct answers", icon: "🎯", done: day.correct, target: 10, href: "/review" });
+  }
+  const r = day.reviewTarget ?? 0;
+  if (r > 0) tasks.push({ id: "review", label: `Review ${r} due card${r > 1 ? "s" : ""}`, icon: "🧠", done: day.reviewed, target: r, href: "/review" });
+  return tasks;
+}
+
+export const missionComplete = (tasks: DailyTask[]) => tasks.every((t) => t.done >= t.target);

@@ -4,6 +4,8 @@ import { themes, buildCustomTheme, defaultCustom } from "@/content/themes";
 import {
   addDays,
   buildPlan,
+  dayKey,
+  dueCards,
   diffDays,
   levelInfo,
   mastery,
@@ -111,7 +113,23 @@ describe("store: streaks, freezes, rewards", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  const train = (min: number) => useGame.getState().addStudySeconds(min * 60);
+  // A full day's mission: the minutes plus a new lesson.
+  const train = (min: number) => {
+    const g = useGame.getState();
+    const next = allTopics.find((t) => !g.topics[t.id]?.completed)!;
+    // Clear any due reviews (yesterday's flashcards come back today).
+    for (const c of dueCards(g.cards, dayKey())) useGame.getState().reviewCard(c.id, true);
+    useGame.getState().completeLesson(next.id, 1);
+    useGame.getState().addStudySeconds(min * 60);
+  };
+
+  it("stalling the clock without doing the tasks does not earn a streak", () => {
+    useGame.getState().addStudySeconds(60 * 60);
+    expect(useGame.getState().streak).toBe(0);
+    const next = allTopics[0];
+    useGame.getState().completeLesson(next.id, 1);
+    expect(useGame.getState().streak).toBe(1);
+  });
 
   it("hitting the goal on consecutive days builds a streak", () => {
     train(15);
@@ -169,5 +187,22 @@ describe("store: streaks, freezes, rewards", () => {
     useGame.setState({ coins: 500 });
     expect(useGame.getState().buy("freeze")).toBe(true);
     expect(useGame.getState().freezes).toBe(2);
+  });
+});
+
+import { dailyTasks, missionComplete, emptyDay as freshDay } from "@/lib/game";
+describe("daily mission", () => {
+  it("time alone does not complete the mission", () => {
+    const day = { ...freshDay(), seconds: 30 * 60 };
+    expect(missionComplete(dailyTasks({ day, dailyMinutes: 30, topicsLeft: 10 }))).toBe(false);
+  });
+  it("needs time + a new lesson + due reviews", () => {
+    const day = { ...freshDay(), seconds: 30 * 60, lessons: 1, reviewTarget: 4, reviewed: 3 };
+    expect(missionComplete(dailyTasks({ day, dailyMinutes: 30, topicsLeft: 10 }))).toBe(false);
+    expect(missionComplete(dailyTasks({ day: { ...day, reviewed: 4 }, dailyMinutes: 30, topicsLeft: 10 }))).toBe(true);
+  });
+  it("big goals ask for 2 lessons; finished curriculum asks for correct answers", () => {
+    expect(dailyTasks({ day: freshDay(), dailyMinutes: 60, topicsLeft: 5 })[1].target).toBe(2);
+    expect(dailyTasks({ day: freshDay(), dailyMinutes: 30, topicsLeft: 0 })[1].id).toBe("correct");
   });
 });

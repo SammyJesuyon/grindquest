@@ -67,7 +67,7 @@ export default function ShopPage() {
       <div className="card space-y-2 p-4 text-sm">
         <p>🔥 <b>Streak multiplier</b>: 3 days ×1.1 · 7 days ×1.25 · 14 days ×1.5 · 30 days ×2. You&apos;re at ×{streakMultiplier(streak)}.</p>
         <p>🏆 <b>Milestones</b>: bonus {theme.terms.coins} and freezes at 3, 7, 14, 30, 60, 100 and 365 days.</p>
-        <p>🎁 <b>Loot chest</b>: hit your daily goal to open one. It can drop freezes and double-{theme.terms.xp} charges.</p>
+        <p>🎁 <b>Loot chest</b>: complete today&apos;s mission to open one. It can drop freezes and double-{theme.terms.xp} charges.</p>
         <p>📜 <b>Quests</b>: 3 per day, plus a bonus for clearing all of them.</p>
         <p>🎯 <b>Combos</b>: consecutive correct answers add bonus {theme.terms.xp}.</p>
       </div>

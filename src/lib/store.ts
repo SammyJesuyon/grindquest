@@ -1,19 +1,22 @@
 "use client";
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { allCards, bosses, getBoss, getTopic } from "@/content";
+import { allCards, allTopics, bosses, getBoss, getTopic } from "@/content";
 import { buildCustomTheme, defaultCustom, themes } from "@/content/themes";
 import { badges } from "./badges";
 import {
   addDays,
+  dailyTasks,
   dayKey,
   diffDays,
   emptyDay,
   levelInfo,
   MAX_FREEZES,
+  missionComplete,
   nextCardState,
   questsFor,
   rankIndex,
+  reviewTargetFor,
   STREAK_MILESTONES,
   streakMultiplier,
 } from "./game";
@@ -112,10 +115,13 @@ export async function loadSave() {
 export const useGame = create<GameState & Actions>()(
   persist(
     (set, get) => {
+      /** A fresh day, with today's review task fixed from the cards due right now. */
+      const newDay = (): DayStats => ({ ...emptyDay(), reviewTarget: reviewTargetFor(get().cards, dayKey()) });
+
       /** Patch today's stats. */
       const patchDay = (fn: (d: DayStats) => Partial<DayStats>) => {
         const today = dayKey();
-        const d = get().days[today] ?? emptyDay();
+        const d = get().days[today] ?? newDay();
         set((s) => ({ days: { ...s.days, [today]: { ...d, ...fn(d) } } }));
       };
 
@@ -170,7 +176,9 @@ export const useGame = create<GameState & Actions>()(
         const s = get();
         const today = dayKey();
         const d = s.days[today];
-        if (!d || d.goalMet || d.seconds < s.dailyMinutes * 60) return;
+        if (!d || d.goalMet) return;
+        const tasks = dailyTasks({ day: d, dailyMinutes: s.dailyMinutes, topicsLeft: allTopics.filter((t) => !s.topics[t.id]?.completed).length });
+        if (!missionComplete(tasks)) return;
         let streak = s.streak;
         if (s.lastGoalDay !== today) {
           streak = s.lastGoalDay === addDays(today, -1) ? s.streak + 1 : 1;
@@ -179,7 +187,7 @@ export const useGame = create<GameState & Actions>()(
         set({ streak, bestStreak: best, lastGoalDay: today });
         patchDay(() => ({ goalMet: true }));
         const theme = themeOf(get());
-        toast({ icon: "🔥", title: `Daily goal hit! ${theme.terms.streak}: ${streak}`, body: pick(theme.lines.streak) + " Your loot chest is ready.", tone: "epic" });
+        toast({ icon: "🔥", title: `Daily mission complete! ${theme.terms.streak}: ${streak}`, body: pick(theme.lines.streak) + " Your loot chest is ready.", tone: "epic" });
         confetti();
         const m = STREAK_MILESTONES[streak];
         if (m) {
@@ -207,8 +215,9 @@ export const useGame = create<GameState & Actions>()(
 
         reconcile: () => {
           const s = get();
-          if (!s.onboarded || !s.lastGoalDay) return;
           const today = dayKey();
+          if (s.onboarded && !s.days[today]) set((st) => ({ days: { ...st.days, [today]: newDay() } }));
+          if (!s.onboarded || !s.lastGoalDay) return;
           const gap = diffDays(s.lastGoalDay, today);
           if (gap <= 1) return;
           const missed = gap - 1;
@@ -233,6 +242,7 @@ export const useGame = create<GameState & Actions>()(
           if (!correct) return 0;
           patchDay((d) => ({ correct: d.correct + 1 }));
           const gained = gainXp(10 + Math.min(combo - 1, 5) * 2);
+          maybeMeetGoal();
           touch();
           return gained;
         },
@@ -272,6 +282,7 @@ export const useGame = create<GameState & Actions>()(
           } else {
             toast({ icon: "📖", title: `Need 75% to pass`, body: `You scored ${Math.round(score * 100)}%. Review and retry.`, tone: "info" });
           }
+          maybeMeetGoal();
           checkBadges();
           touch();
         },
@@ -296,6 +307,7 @@ export const useGame = create<GameState & Actions>()(
           set((s) => ({ cards: { ...s.cards, [cardId]: nextCardState(s.cards[cardId], knew, today) } }));
           patchDay((d) => ({ reviewed: d.reviewed + 1 }));
           gainXp(knew ? 4 : 2);
+          maybeMeetGoal();
           checkBadges();
           touch();
         },

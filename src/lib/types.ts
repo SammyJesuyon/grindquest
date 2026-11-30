@@ -123,6 +123,8 @@ export type DayStats = {
   goalMet: boolean;
   chestClaimed: boolean;
   questsClaimed: string[];
+  /** Due flashcards to review, fixed when the day starts (capped). */
+  reviewTarget?: number;
 };
 
 export type TopicProgress = {

@@ -150,7 +150,7 @@ export default function Onboarding() {
       {step === 4 && (
         <div className="animate-rise">
           <h2 className="font-display text-3xl">Daily commitment</h2>
-          <p className="mb-4 text-sm text-muted">How long can you train each day? Hitting it keeps your 🔥 streak alive.</p>
+          <p className="mb-4 text-sm text-muted">How long can you train each day? Train that long and finish the day&apos;s tasks (a new lesson + due reviews) to keep your 🔥 streak alive.</p>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {MINUTES.map((mm) => {
               const p = projection(m.remainingHours, m.fraction, mm, today);
