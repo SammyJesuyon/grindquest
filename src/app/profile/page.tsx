@@ -8,6 +8,7 @@ import { useTheme } from "@/lib/hooks";
 import { levelInfo, mastery, rankIndex, skillLabel, trackFraction } from "@/lib/game";
 import ThemePicker from "@/components/ThemePicker";
 import AuthPanel from "@/components/AuthPanel";
+import ReminderPanel from "@/components/ReminderPanel";
 import { Bar, SectionTitle } from "@/components/ui";
 
 const MINUTES = [15, 30, 45, 60, 90, 120];
@@ -134,6 +135,9 @@ export default function ProfilePage() {
 
       <SectionTitle>World</SectionTitle>
       <ThemePicker />
+
+      <SectionTitle>Reminders</SectionTitle>
+      <ReminderPanel />
 
       <SectionTitle>Cloud save</SectionTitle>
       <AuthPanel />

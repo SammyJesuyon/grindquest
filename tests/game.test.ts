@@ -206,3 +206,41 @@ describe("daily mission", () => {
     expect(dailyTasks({ day: freshDay(), dailyMinutes: 30, topicsLeft: 0 })[1].id).toBe("correct");
   });
 });
+
+import { isSlot, localParts, reminderFor, liveStreak } from "@/lib/reminders";
+describe("streak reminders", () => {
+  const base = () => {
+    useGame.getState().reset();
+    useGame.getState().completeOnboarding({ name: "T", themeId: "zen", dailyMinutes: 30, experience: "new", placement: {} });
+    return { ...useGame.getState() };
+  };
+  it("local time follows the user's time zone", () => {
+    const p = localParts(new Date("2026-06-01T23:30:00Z"), "Africa/Lagos");
+    expect(p).toEqual({ day: "2026-06-02", hour: 0 });
+    expect(localParts(new Date("2026-06-01T23:30:00Z"), "Not/AZone").day).toBe("2026-06-01");
+  });
+  it("slots are the chosen hour plus a 10pm last call", () => {
+    expect(isSlot(20, 20)).toBe(true);
+    expect(isSlot(22, 20)).toBe(true);
+    expect(isSlot(21, 20)).toBe(false);
+  });
+  it("no reminder once the mission is done", () => {
+    const s = base();
+    s.days = { "2026-06-02": { ...s.days["2026-06-02"], goalMet: true } as never };
+    expect(reminderFor(s, "2026-06-02", 20, 20)).toBeNull();
+  });
+  it("lists what's left and warns about the streak", () => {
+    const s = { ...base(), streak: 4, lastGoalDay: "2026-06-01" };
+    const r = reminderFor(s, "2026-06-02", 20, 20)!;
+    expect(r.title).toContain("4-day streak");
+    expect(r.body).toContain("30 more min");
+    expect(r.body).toContain("new");
+    expect(reminderFor(s, "2026-06-02", 22, 20)!.title).toContain("2h left");
+  });
+  it("broken streaks aren't advertised; no last call without a streak", () => {
+    const s = { ...base(), streak: 4, lastGoalDay: "2026-05-20", freezes: 0 };
+    expect(liveStreak(s, "2026-06-02")).toBe(0);
+    expect(reminderFor(s, "2026-06-02", 22, 20)).toBeNull();
+    expect(reminderFor(s, "2026-06-02", 20, 20)!.title).toContain("Light");
+  });
+});
