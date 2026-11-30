@@ -42,6 +42,7 @@ export type GameState = {
   bosses: Record<string, BossProgress>;
   cards: Record<string, CardState>;
   badges: Record<string, number>;
+  arcade: { best: Record<string, number>; day: string; runs: number };
   updatedAt: number;
 };
 
@@ -63,6 +64,7 @@ type Actions = {
   claimChest: () => { coins: number; xp: number; freeze: boolean; boost: boolean } | null;
   claimQuest: (questId: string) => void;
   buy: (item: "freeze" | "boost") => boolean;
+  arcadeFinish: (game: string, score: number, xpBase: number) => { gained: number; best: boolean; rewarded: boolean };
   replaceState: (s: Partial<GameState>) => void;
   reset: () => void;
 };
@@ -89,6 +91,7 @@ const initial = (): GameState => ({
   bosses: {},
   cards: {},
   badges: {},
+  arcade: { best: {}, day: "", runs: 0 },
   updatedAt: 0,
 });
 
@@ -391,6 +394,21 @@ export const useGame = create<GameState & Actions>()(
           });
           touch();
           return true;
+        },
+
+        arcadeFinish: (game, score, xpBase) => {
+          const s = get();
+          const today = dayKey();
+          const a = s.arcade ?? { best: {}, day: "", runs: 0 };
+          const runs = a.day === today ? a.runs : 0;
+          const best = score > (a.best[game] ?? 0);
+          // XP from the arcade is capped at 5 rewarded runs a day so it can't replace real lessons.
+          const rewarded = runs < 5 && xpBase > 0;
+          const gained = rewarded ? gainXp(xpBase) : 0;
+          set({ arcade: { best: best ? { ...a.best, [game]: score } : a.best, day: today, runs: runs + 1 } });
+          if (best && a.best[game]) toast({ icon: "🏆", title: "New high score!", body: `${score} beats your old best of ${a.best[game]}.` });
+          touch();
+          return { gained, best, rewarded };
         },
 
         replaceState: (incoming) => set({ ...initial(), ...incoming }),

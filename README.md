@@ -9,6 +9,9 @@ Installs on iPhone/Android/desktop as a PWA. Works offline and local-first; opti
 - **Placement test + experience level** → starting skill level per track (Rookie → Pro)
 - **Daily minutes picker → "Road to Pro" projection**: interview-ready and pro dates, a what-if table for 15–120 min/day, and a recalculation from your real pace
 - **Adaptive daily plan**: due flashcards, weakest track first, practice drills and bosses fitted to your time budget
+- **Story-mode lessons**: every lesson opens with a real-world analogy, then swipeable bite-size cards (one idea each, "tell me more" for depth), flip-card quick checks and power-up takeaways. Full text is one tap away.
+- **11 interactive concept toys**: Big-O growth race, latency in human time, binary-search guessing game, load balancer, cache lab (LRU), queue rush, token bucket, consistent-hash ring, CAP partition, leader failover and a race-condition simulator
+- **Arcade**: 60-second Lightning Round, Analogy Match and the Concept Lab (arcade XP capped at 5 runs a day)
 - **28 lessons across 7 tracks** (Foundations, DSA Patterns, Software Craft, APIs, Databases, Scaling, Distributed Systems), each with a quiz, flashcards and real-world drills
 - **6 boss fights**: system design interview problems with a 6-step framework, a boss HP bar, notes and a reference design
 - **Rewards**: XP with streak multipliers (×1.1 → ×2), combos, levels, themed ranks, coins, streak freezes, double-XP boosts, daily loot chests, 3 daily quests, streak milestones and 15 badges

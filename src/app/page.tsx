@@ -193,6 +193,15 @@ export default function HomePage() {
         })}
       </div>
 
+      <Link href="/arcade" className="card glow mt-6 flex items-center gap-4 p-4 transition active:scale-[.98]">
+        <span className="animate-wobble text-4xl">🕹️</span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-display text-xl">Arcade</span>
+          <span className="block text-sm text-muted">Lightning Round, Analogy Match and 11 interactive concept toys.</span>
+        </span>
+        <span className="text-2xl">→</span>
+      </Link>
+
       {/* Week */}
       <SectionTitle>This week</SectionTitle>
       <Week />

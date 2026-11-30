@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Map, Brain, Swords, User } from "lucide-react";
+import { Home, Map, Brain, Swords, User, Gamepad2 } from "lucide-react";
 import { useGame } from "@/lib/store";
 import { useTheme } from "@/lib/hooks";
 import { levelInfo, streakMultiplier, dayKey } from "@/lib/game";
@@ -10,6 +10,7 @@ const NAV = [
   { href: "/", icon: Home, key: "home" },
   { href: "/map", icon: Map, key: "map" },
   { href: "/review", icon: Brain, key: "review" },
+  { href: "/arcade", icon: Gamepad2, key: "arcade" },
   { href: "/arena", icon: Swords, key: "arena" },
   { href: "/profile", icon: User, key: "profile" },
 ] as const;
@@ -23,6 +24,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     home: "Home",
     map: "Map",
     review: "Review",
+    arcade: "Arcade",
     arena: "Arena",
     profile: "Me",
   };
@@ -61,7 +63,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           {NAV.map(({ href, icon: Icon, key }) => {
             const active = href === "/" ? path === "/" : path.startsWith(href);
             return (
-              <Link key={href} href={href} className={`flex w-16 flex-col items-center gap-0.5 py-1 text-[11px] font-semibold ${active ? "text-primary" : "text-muted"}`}>
+              <Link key={href} href={href} className={`flex w-14 flex-col items-center gap-0.5 py-1 text-[10px] font-semibold ${active ? "text-primary" : "text-muted"}`}>
                 <Icon size={22} strokeWidth={active ? 2.6 : 2} />
                 {labels[key]}
               </Link>

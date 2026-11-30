@@ -8,6 +8,7 @@ import { useGame } from "@/lib/store";
 import { useStudyTimer, useTheme } from "@/lib/hooks";
 import { topicUnlocked } from "@/lib/game";
 import Quiz from "./Quiz";
+import StoryDeck from "./StoryDeck";
 import { Mentor, Ring } from "./ui";
 
 export default function LessonView({ id }: { id: string }) {
@@ -23,6 +24,7 @@ export default function LessonView({ id }: { id: string }) {
   const [phase, setPhase] = useState<"read" | "quiz" | "result">("read");
   const [score, setScore] = useState(0);
   const [attempt, setAttempt] = useState(0);
+  const [classic, setClassic] = useState(false);
   useStudyTimer(true);
 
   const unlocked = topicUnlocked(id, topics, placement);
@@ -58,13 +60,25 @@ export default function LessonView({ id }: { id: string }) {
           <div className="truncate font-semibold">{topic.title}</div>
         </div>
         {phase === "read" && (
-          <button className="rounded-full bg-surface2 px-3 py-1.5 text-xs font-bold" onClick={() => setPhase("quiz")}>
-            Skip to {theme.terms.quiz}
-          </button>
+          <>
+            <button className="rounded-full bg-surface2 px-3 py-1.5 text-xs font-bold" onClick={() => setClassic(!classic)}>
+              {classic ? "🎴 Cards" : "📖 Full text"}
+            </button>
+            <button className="rounded-full bg-surface2 px-3 py-1.5 text-xs font-bold" onClick={() => setPhase("quiz")}>
+              Skip ⏭
+            </button>
+          </>
         )}
       </div>
 
-      {phase === "read" && (
+      {phase === "read" && !classic && (
+        <>
+          <StoryDeck topic={topic} onDone={() => setPhase("quiz")} />
+          {progress?.completed && <Drills id={id} onDone={completeDrill} done={progress.drillsDone} />}
+        </>
+      )}
+
+      {phase === "read" && classic && (
         <div className="animate-rise">
           <h1 className="font-display text-3xl leading-tight tracking-wide md:text-4xl">{topic.title}</h1>
           <p className="mt-1 text-muted">{topic.summary}</p>
