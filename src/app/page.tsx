@@ -23,7 +23,7 @@ import {
   streakMultiplier,
   READY_AT,
 } from "@/lib/game";
-import { allTopics, getBoss, getTopic, getTrack } from "@/content";
+import { getBoss, getTopic, getTrack } from "@/content";
 import { Bar, Mentor, Ring, SectionTitle } from "@/components/ui";
 
 const WHAT_IF = [15, 30, 45, 60, 90, 120];
@@ -40,16 +40,21 @@ export default function HomePage() {
   const proj = projection(m.remainingHours, m.fraction, goal, today);
   const pace = actualPace(s.days, today, s.createdDay || today);
   const paceProj = pace.minutesPerDay >= 1 ? projection(m.remainingHours, m.fraction, pace.minutesPerDay, today) : null;
-  const plan = buildPlan({ dailyMinutes: goal, placement: s.placement, topics: s.topics, cards: s.cards, bossState: s.bosses, level, today });
+  const livePlan = buildPlan({ dailyMinutes: goal, placement: s.placement, topics: s.topics, cards: s.cards, bossState: s.bosses, level, today });
   const quests = questsFor(today);
   const mult = streakMultiplier(s.streak);
   const nextMult = nextMultiplierAt(s.streak);
   const [chest, setChest] = useState<null | { coins: number; xp: number; freeze: boolean; boost: boolean }>(null);
 
   const streakAtRisk = !d.goalMet && s.streak > 0;
-  const tasks = dailyTasks({ day: d, dailyMinutes: goal, topicsLeft: allTopics.filter((t) => !s.topics[t.id]?.completed).length, lessonTerm: theme.terms.lesson });
+  const tasks = dailyTasks({ day: d, dailyMinutes: goal, topics: s.topics, bosses: s.bosses });
+  const timeTask = tasks[0];
+  const planTasks = tasks.slice(1);
+  const planDone = planTasks.filter((t) => t.done >= t.target).length;
+  const nextPlan = planTasks.find((t) => t.done < t.target && t.item)?.item;
+  // Once the mission is done, offer whatever the live plan suggests next as bonus work.
+  const bonus = d.goalMet ? livePlan : [];
   const tasksDone = tasks.filter((t) => t.done >= t.target).length;
-  const left = tasks.filter((t) => t.done < t.target);
 
   return (
     <div className="mx-auto max-w-3xl py-5">
@@ -91,10 +96,10 @@ export default function HomePage() {
               ? "Mission complete. Everything extra is bonus."
               : streakAtRisk
                 ? `⚠️ Finish today's mission to keep your streak alive. Time alone doesn't count.`
-                : `Finish all ${tasks.length} tasks to light today's flame.`}
+                : `Train ${goal} min and finish today's plan to light the flame.`}
           </p>
           <div className="mt-3 flex flex-col gap-1.5 text-left">
-            {tasks.map((t) => {
+            {[timeTask, { id: "plan", label: "Finish today's plan", icon: "📋", done: planDone, target: planTasks.length, href: "#plan" }].map((t) => {
               const ok = t.done >= t.target;
               return (
                 <Link key={t.id} href={t.href} className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm ${ok ? "bg-success/15" : "bg-surface2"}`}>
@@ -114,7 +119,7 @@ export default function HomePage() {
                 <span className="animate-wobble">🎁</span> Open loot chest
               </button>
             )}
-            {plan[0] && !d.goalMet && left.some((t) => t.id !== "time") && <PlanLink item={plan[0]} primary label="Start training" />}
+            {nextPlan && !d.goalMet && <PlanLink item={nextPlan} primary label="Next in plan" />}
             <Link href="/focus" className="btn btn-ghost">
               <Timer size={18} /> Focus timer
             </Link>
@@ -122,14 +127,35 @@ export default function HomePage() {
         </div>
       </div>
 
-      {/* Today's plan */}
-      <SectionTitle right={<span className="text-xs text-muted">~{plan.reduce((a, p) => a + p.minutes, 0)} min</span>}>Today&apos;s plan</SectionTitle>
+      {/* Today's plan: frozen at the start of the day, every item required for the streak */}
+      <div id="plan" className="scroll-mt-20" />
+      <SectionTitle right={<span className="text-xs text-muted">{planDone}/{planTasks.length} done · ~{(d.plan ?? []).reduce((a, p) => a + p.minutes, 0)} min</span>}>Today&apos;s plan</SectionTitle>
+      <p className="-mt-1 mb-2 text-xs text-muted">Set when your day began, sized to your {goal} min. Finish every item and your minutes to keep the 🔥.</p>
       <div className="flex flex-col gap-2">
-        {plan.map((p, i) => (
-          <PlanLink key={i} item={p} />
-        ))}
-        {plan.length === 0 && <div className="card p-4 text-sm text-muted">Everything is complete. You are a legend. Replay bosses to stay sharp.</div>}
+        {planTasks.map((t) =>
+          t.item ? (
+            <PlanLink key={t.id} item={t.item} done={t.done >= t.target} progress={t.item.kind === "review" ? `${Math.min(t.done, t.target)}/${t.target} reviewed` : undefined} />
+          ) : (
+            <Link key={t.id} href={t.href} className={`card flex items-center gap-3 p-3.5 ${t.done >= t.target ? "opacity-60" : ""}`}>
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-surface2 text-2xl">{t.done >= t.target ? "✅" : t.icon}</span>
+              <span className="flex-1 text-sm font-semibold">{t.label}</span>
+              <span className="text-xs font-bold text-muted">
+                {Math.min(t.done, t.target)}/{t.target}
+              </span>
+            </Link>
+          ),
+        )}
       </div>
+      {bonus.length > 0 && (
+        <>
+          <SectionTitle>Bonus round</SectionTitle>
+          <div className="flex flex-col gap-2">
+            {bonus.slice(0, 3).map((p, i) => (
+              <PlanLink key={i} item={p} />
+            ))}
+          </div>
+        </>
+      )}
 
       {/* Projection: the deciding factor */}
       <SectionTitle>Road to Pro</SectionTitle>
@@ -238,7 +264,7 @@ export default function HomePage() {
   );
 }
 
-function PlanLink({ item, primary, label }: { item: ReturnType<typeof buildPlan>[number]; primary?: boolean; label?: string }) {
+function PlanLink({ item, primary, label, done, progress }: { item: ReturnType<typeof buildPlan>[number]; primary?: boolean; label?: string; done?: boolean; progress?: string }) {
   const theme = useTheme();
   let href = "/";
   let title = "";
@@ -275,15 +301,15 @@ function PlanLink({ item, primary, label }: { item: ReturnType<typeof buildPlan>
       </Link>
     );
   return (
-    <Link href={href} className="card flex items-center gap-3 p-3.5 transition hover:border-primary/60">
-      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-surface2 text-2xl">{icon}</span>
+    <Link href={href} className={`card flex items-center gap-3 p-3.5 transition hover:border-primary/60 ${done ? "opacity-60" : ""}`}>
+      <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl text-2xl ${done ? "bg-success/20" : "bg-surface2"}`}>{done ? "✅" : icon}</span>
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 block text-sm font-semibold">{title}</span>
+        <span className={`line-clamp-2 block text-sm font-semibold ${done ? "line-through" : ""}`}>{title}</span>
         <span className="block text-xs text-muted">
-          {sub} · {item.minutes} min
+          {progress ?? sub} · {item.minutes} min
         </span>
       </span>
-      <ChevronRight size={18} className="text-muted" />
+      {!done && <ChevronRight size={18} className="text-muted" />}
     </Link>
   );
 }

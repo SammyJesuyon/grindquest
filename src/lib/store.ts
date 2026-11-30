@@ -1,7 +1,7 @@
 "use client";
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { allCards, allTopics, bosses, getBoss, getTopic } from "@/content";
+import { allCards, bosses, getBoss, getTopic } from "@/content";
 import { buildCustomTheme, defaultCustom, themes } from "@/content/themes";
 import { badges } from "./badges";
 import {
@@ -16,7 +16,7 @@ import {
   nextCardState,
   questsFor,
   rankIndex,
-  reviewTargetFor,
+  buildPlan,
   STREAK_MILESTONES,
   streakMultiplier,
 } from "./game";
@@ -116,7 +116,18 @@ export const useGame = create<GameState & Actions>()(
   persist(
     (set, get) => {
       /** A fresh day, with today's review task fixed from the cards due right now. */
-      const newDay = (): DayStats => ({ ...emptyDay(), reviewTarget: reviewTargetFor(get().cards, dayKey()) });
+      const planFor = (): DayStats["plan"] => {
+        const s = get();
+        return buildPlan({ dailyMinutes: s.dailyMinutes, placement: s.placement, topics: s.topics, cards: s.cards, bossState: s.bosses, level: levelInfo(s.xp).level, today: dayKey() });
+      };
+      const newDay = (): DayStats => ({ ...emptyDay(), plan: planFor() });
+      /** Start today (freezing its plan) before anything changes progress. */
+      const ensureDay = () => {
+        const today = dayKey();
+        const d = get().days[today];
+        if (!d) set((s) => ({ days: { ...s.days, [today]: newDay() } }));
+        else if (!d.plan && !d.goalMet) set((s) => ({ days: { ...s.days, [today]: { ...d, plan: planFor() } } }));
+      };
 
       /** Patch today's stats. */
       const patchDay = (fn: (d: DayStats) => Partial<DayStats>) => {
@@ -177,7 +188,7 @@ export const useGame = create<GameState & Actions>()(
         const today = dayKey();
         const d = s.days[today];
         if (!d || d.goalMet) return;
-        const tasks = dailyTasks({ day: d, dailyMinutes: s.dailyMinutes, topicsLeft: allTopics.filter((t) => !s.topics[t.id]?.completed).length });
+        const tasks = dailyTasks({ day: d, dailyMinutes: s.dailyMinutes, topics: s.topics, bosses: s.bosses });
         if (!missionComplete(tasks)) return;
         let streak = s.streak;
         if (s.lastGoalDay !== today) {
@@ -202,6 +213,7 @@ export const useGame = create<GameState & Actions>()(
 
         completeOnboarding: (p) => {
           set({ ...p, onboarded: true, createdDay: dayKey(), coins: 100 });
+          ensureDay();
           touch();
         },
         setTheme: (id) => (set({ themeId: id }), touch()),
@@ -216,7 +228,7 @@ export const useGame = create<GameState & Actions>()(
         reconcile: () => {
           const s = get();
           const today = dayKey();
-          if (s.onboarded && !s.days[today]) set((st) => ({ days: { ...st.days, [today]: newDay() } }));
+          if (s.onboarded) ensureDay();
           if (!s.onboarded || !s.lastGoalDay) return;
           const gap = diffDays(s.lastGoalDay, today);
           if (gap <= 1) return;
@@ -232,6 +244,7 @@ export const useGame = create<GameState & Actions>()(
         },
 
         addStudySeconds: (sec) => {
+          ensureDay();
           if (sec <= 0) return;
           patchDay((d) => ({ seconds: d.seconds + sec }));
           maybeMeetGoal();
@@ -239,6 +252,7 @@ export const useGame = create<GameState & Actions>()(
         },
 
         answer: (correct, combo) => {
+          ensureDay();
           if (!correct) return 0;
           patchDay((d) => ({ correct: d.correct + 1 }));
           const gained = gainXp(10 + Math.min(combo - 1, 5) * 2);
@@ -248,6 +262,7 @@ export const useGame = create<GameState & Actions>()(
         },
 
         completeLesson: (topicId, score) => {
+          ensureDay();
           const topic = getTopic(topicId);
           if (!topic) return;
           const s = get();
@@ -288,6 +303,7 @@ export const useGame = create<GameState & Actions>()(
         },
 
         completeDrill: (topicId, idx) => {
+          ensureDay();
           const s = get();
           const prev = s.topics[topicId];
           if (!prev || prev.drillsDone.includes(idx)) return;
@@ -303,6 +319,7 @@ export const useGame = create<GameState & Actions>()(
         },
 
         reviewCard: (cardId, knew) => {
+          ensureDay();
           const today = dayKey();
           set((s) => ({ cards: { ...s.cards, [cardId]: nextCardState(s.cards[cardId], knew, today) } }));
           patchDay((d) => ({ reviewed: d.reviewed + 1 }));
@@ -329,6 +346,7 @@ export const useGame = create<GameState & Actions>()(
         },
 
         completeBoss: (bossId) => {
+          ensureDay();
           const boss = getBoss(bossId);
           if (!boss) return;
           const s = get();
@@ -347,6 +365,7 @@ export const useGame = create<GameState & Actions>()(
           } else {
             toast({ icon: "🔁", title: "Rematch logged", body: `Score ${Math.round(score * 100)}%`, tone: "good" });
           }
+          maybeMeetGoal();
           checkBadges();
           touch();
         },

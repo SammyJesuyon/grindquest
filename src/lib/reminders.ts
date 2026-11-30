@@ -1,5 +1,4 @@
-import { dailyTasks, diffDays, emptyDay } from "./game";
-import { allTopics } from "@/content";
+import { buildPlan, dailyTasks, diffDays, emptyDay, levelInfo } from "./game";
 import type { GameState } from "./store";
 
 /** Final nudge before midnight, in the user's local time. */
@@ -36,9 +35,13 @@ export function reminderFor(save: GameState | undefined, day: string, hour: numb
   const streak = liveStreak(save, day);
   const last = hour === LAST_CHANCE_HOUR && remindHour < LAST_CHANCE_HOUR;
   if (last && streak === 0) return null; // one nudge is enough when there's no streak to lose
-  const topicsLeft = allTopics.filter((t) => !save.topics?.[t.id]?.completed).length;
-  const left = dailyTasks({ day: { ...emptyDay(), ...d }, dailyMinutes: save.dailyMinutes, topicsLeft }).filter((t) => t.done < t.target);
-  const todo = left.map((t) => (t.id === "time" ? `${t.target - t.done} more min` : t.label.charAt(0).toLowerCase() + t.label.slice(1))).join(", ");
+  // If the app hasn't opened today, the plan isn't frozen yet: build what it would be.
+  const plan =
+    d?.plan ??
+    buildPlan({ dailyMinutes: save.dailyMinutes, placement: save.placement ?? {}, topics: save.topics ?? {}, cards: save.cards ?? {}, bossState: save.bosses ?? {}, level: levelInfo(save.xp ?? 0).level, today: day });
+  const left = dailyTasks({ day: { ...emptyDay(), ...d, plan }, dailyMinutes: save.dailyMinutes, topics: save.topics ?? {}, bosses: save.bosses ?? {} }).filter((t) => t.done < t.target);
+  const names = left.map((t) => (t.id === "time" ? `${t.target - t.done} more min` : t.label));
+  const todo = names.length > 3 ? `${names.slice(0, 3).join(", ")} +${names.length - 3} more` : names.join(", ");
   const hoursLeft = 24 - hour;
   const title = last
     ? `⏳ ${hoursLeft}h left to save your ${streak}-day streak!`

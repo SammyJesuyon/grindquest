@@ -113,22 +113,37 @@ describe("store: streaks, freezes, rewards", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  // A full day's mission: the minutes plus a new lesson.
+  // A full day's mission: every item in today's frozen plan, plus the minutes.
+  const finishPlan = () => {
+    const g = useGame.getState;
+    for (const item of g().days[dayKey()]?.plan ?? []) {
+      if (item.kind === "lesson") g().completeLesson(item.topicId, 1);
+      if (item.kind === "drill") g().completeDrill(item.topicId, item.drill);
+      if (item.kind === "boss") g().completeBoss(item.bossId);
+      if (item.kind === "review") for (const c of dueCards(g().cards, dayKey())) g().reviewCard(c.id, true);
+    }
+  };
   const train = (min: number) => {
-    const g = useGame.getState();
-    const next = allTopics.find((t) => !g.topics[t.id]?.completed)!;
-    // Clear any due reviews (yesterday's flashcards come back today).
-    for (const c of dueCards(g.cards, dayKey())) useGame.getState().reviewCard(c.id, true);
-    useGame.getState().completeLesson(next.id, 1);
+    useGame.getState().reconcile();
+    finishPlan();
     useGame.getState().addStudySeconds(min * 60);
   };
 
-  it("stalling the clock without doing the tasks does not earn a streak", () => {
+  it("stalling the clock without finishing the plan does not earn a streak", () => {
+    useGame.getState().reconcile();
+    const plan = useGame.getState().days[dayKey()].plan!;
+    expect(plan.length).toBeGreaterThan(0);
     useGame.getState().addStudySeconds(60 * 60);
     expect(useGame.getState().streak).toBe(0);
-    const next = allTopics[0];
-    useGame.getState().completeLesson(next.id, 1);
+    finishPlan();
     expect(useGame.getState().streak).toBe(1);
+  });
+
+  it("the plan is frozen: finishing a lesson doesn't add new work to today", () => {
+    useGame.getState().reconcile();
+    const before = JSON.stringify(useGame.getState().days[dayKey()].plan);
+    finishPlan();
+    expect(JSON.stringify(useGame.getState().days[dayKey()].plan)).toBe(before);
   });
 
   it("hitting the goal on consecutive days builds a streak", () => {
@@ -192,18 +207,24 @@ describe("store: streaks, freezes, rewards", () => {
 
 import { dailyTasks, missionComplete, emptyDay as freshDay } from "@/lib/game";
 describe("daily mission", () => {
+  const plan = [
+    { kind: "lesson" as const, topicId: "big-o", minutes: 12 },
+    { kind: "drill" as const, topicId: "latency", drill: 0, minutes: 10 },
+    { kind: "review" as const, count: 25, minutes: 10 },
+  ];
   it("time alone does not complete the mission", () => {
-    const day = { ...freshDay(), seconds: 30 * 60 };
-    expect(missionComplete(dailyTasks({ day, dailyMinutes: 30, topicsLeft: 10 }))).toBe(false);
+    const day = { ...freshDay(), seconds: 30 * 60, plan };
+    expect(missionComplete(dailyTasks({ day, dailyMinutes: 30, topics: {}, bosses: {} }))).toBe(false);
   });
-  it("needs time + a new lesson + due reviews", () => {
-    const day = { ...freshDay(), seconds: 30 * 60, lessons: 1, reviewTarget: 4, reviewed: 3 };
-    expect(missionComplete(dailyTasks({ day, dailyMinutes: 30, topicsLeft: 10 }))).toBe(false);
-    expect(missionComplete(dailyTasks({ day: { ...day, reviewed: 4 }, dailyMinutes: 30, topicsLeft: 10 }))).toBe(true);
+  it("needs the minutes plus every planned item (reviews capped at 10)", () => {
+    const topics = { "big-o": { completed: true, bestScore: 1, attempts: 1, drillsDone: [] }, latency: { completed: true, bestScore: 1, attempts: 1, drillsDone: [0] } };
+    const day = { ...freshDay(), seconds: 30 * 60, plan, reviewed: 9 };
+    expect(missionComplete(dailyTasks({ day, dailyMinutes: 30, topics, bosses: {} }))).toBe(false);
+    expect(missionComplete(dailyTasks({ day: { ...day, reviewed: 10 }, dailyMinutes: 30, topics, bosses: {} }))).toBe(true);
+    expect(missionComplete(dailyTasks({ day: { ...day, reviewed: 10, seconds: 0 }, dailyMinutes: 30, topics, bosses: {} }))).toBe(false);
   });
-  it("big goals ask for 2 lessons; finished curriculum asks for correct answers", () => {
-    expect(dailyTasks({ day: freshDay(), dailyMinutes: 60, topicsLeft: 5 })[1].target).toBe(2);
-    expect(dailyTasks({ day: freshDay(), dailyMinutes: 30, topicsLeft: 0 })[1].id).toBe("correct");
+  it("an empty plan (curriculum finished) asks for correct answers", () => {
+    expect(dailyTasks({ day: freshDay(), dailyMinutes: 30, topics: {}, bosses: {} })[1].id).toBe("correct");
   });
 });
 
@@ -234,7 +255,7 @@ describe("streak reminders", () => {
     const r = reminderFor(s, "2026-06-02", 20, 20)!;
     expect(r.title).toContain("4-day streak");
     expect(r.body).toContain("30 more min");
-    expect(r.body).toContain("new");
+    expect(r.body).toContain("Lesson:");
     expect(reminderFor(s, "2026-06-02", 22, 20)!.title).toContain("2h left");
   });
   it("broken streaks aren't advertised; no last call without a streak", () => {

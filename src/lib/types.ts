@@ -123,9 +123,15 @@ export type DayStats = {
   goalMet: boolean;
   chestClaimed: boolean;
   questsClaimed: string[];
-  /** Due flashcards to review, fixed when the day starts (capped). */
-  reviewTarget?: number;
+  /** The day's plan, frozen when the day starts. Finishing it (plus the minutes) keeps the streak. */
+  plan?: PlanItem[];
 };
+
+export type PlanItem =
+  | { kind: "review"; minutes: number; count: number }
+  | { kind: "lesson"; topicId: string; minutes: number }
+  | { kind: "drill"; topicId: string; drill: number; minutes: number }
+  | { kind: "boss"; bossId: string; minutes: number };
 
 export type TopicProgress = {
   completed: boolean;
